@@ -1,0 +1,44 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compile all packages
+        run: npm run build
+
+      - name: Install Playwright Browsers
+        run: npx playwright install --with-deps chromium
+
+      - name: Take the E2E screenshots
+        # Rewrites every snapshot with this commit's render; VisualCI compares them with the approved ones
+        working-directory: packages/browser-tests
+        run: npx playwright test --update-snapshots=all || true
+
+      - name: Collect the screenshots
+        run: |
+          mkdir -p visualci-out
+          cp -r packages/browser-tests/examples/snapshots visualci-out/examples
+          cp -r packages/browser-tests/regression/snapshots visualci-out/regression
+          find visualci-out -name '*.png' | wc -l
+
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
